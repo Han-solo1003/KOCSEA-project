@@ -1,0 +1,244 @@
+<!DOCTYPE html>
+<html>
+
+<head>
+    <title>Personal Library Tracker</title>
+    <style>
+        table {
+            border-collapse: collapse;
+            width: 100%;
+        }
+
+        th,
+        td {
+            border: 1px solid #ccc;
+            padding: 8px;
+            text-align: left;
+            word-wrap: break-word;
+        }
+
+        th {
+            background-color: #f0f0f0;
+        }
+
+        tr:hover {
+            background-color: #f9f9f9;
+        }
+
+        a.add-link {
+            display: inline-block;
+            margin-bottom: 10px;
+            padding: 5px 10px;
+            background-color: #e0f7fa;
+            text-decoration: none;
+            color: #000;
+            border-radius: 3px;
+        }
+
+        a.add-link:hover {
+            background-color: #b2ebf2;
+        }
+
+        a.sort-link {
+            text-decoration: none;
+            color: inherit;
+        }
+
+        .flash {
+            padding: 5px;
+            margin-bottom: 10px;
+            border: 1px solid #ccc;
+        }
+
+        .success {
+            background-color: #e0ffe0;
+        }
+
+        .error {
+            background-color: #ffe0e0;
+        }
+
+        button.delete-button {
+            background-color: #ffcccc;
+            border: none;
+            padding: 3px 6px;
+            cursor: pointer;
+            border-radius: 3px;
+        }
+
+        button.delete-button:hover {
+            background-color: #ff9999;
+        }
+
+        /* Popup Modal Styles */
+        .modal {
+            display: none;
+            position: fixed;
+            z-index: 999;
+            left: 0;
+            top: 0;
+            width: 100%;
+            height: 100%;
+            overflow: auto;
+            background-color: rgba(0, 0, 0, 0.6);
+        }
+
+        .modal-content {
+            background-color: #fff;
+            margin: 10% auto;
+            padding: 20px;
+            border-radius: 5px;
+            width: 400px;
+            max-width: 90%;
+            position: relative;
+        }
+
+        .close {
+            position: absolute;
+            right: 10px;
+            top: 10px;
+            font-size: 20px;
+            font-weight: bold;
+            cursor: pointer;
+        }
+
+        .modal img {
+            max-width: 100%;
+            margin-top: 10px;
+            border: 1px solid #ccc;
+        }
+
+        .modal h3 {
+            margin-top: 0;
+        }
+
+        .entry-title {
+            cursor: pointer;
+            color: #007BFF;
+        }
+
+        .entry-title:hover {
+            text-decoration: underline;
+        }
+    </style>
+</head>
+
+<body>
+    <h1>Personal Library Tracker {% if list_id %}- {{ list_id }}{% endif %}</h1>
+
+    {% with messages = get_flashed_messages(with_categories=true) %}
+    {% if messages %}
+    {% for category, msg in messages %}
+    <div class="flash {{ category }}">{{ msg }}</div>
+    {% endfor %}
+    {% endif %}
+    {% endwith %}
+
+    <p><a href="{{ url_for('add_entry', list_id=list_id) }}" class="add-link">+ Add New Entry</a></p>
+
+    <table>
+        <tr>
+            <th>Title</th>
+            <th>Type</th>
+            <th>
+                <a href="{{ url_for('index', list_id=list_id, sort='asc' if current_sort != 'asc' else 'desc') }}"
+                    class="sort-link">
+                    Rating
+                    {% if current_sort == 'asc' %}▲{% elif current_sort == 'desc' %}▼{% endif %}
+                </a>
+            </th>
+            <th>Status</th>
+            <th>Notes</th>
+            <th>Created</th>
+            <th>Updated</th>
+            <th>Actions</th>
+        </tr>
+
+        {% for row in rows %}
+        <tr>
+            <td class="entry-title" data-title="{{ row.title }}" data-type="{{ row.media_type }}"
+                data-rating="{{ row.rating }}" data-status="{{ row.status }}" data-notes="{{ row.notes }}"
+                data-created="{{ row.created_at }}" data-updated="{{ row.updated_at }}"
+                data-image="{{ url_for('list_image', list_id=list_id, filename=row.image_filename) if row.image_filename else '' }}">
+                {{ row.title }}
+            </td>
+            <td>{{ row.media_type }}</td>
+            <td>{{ row.rating }}</td>
+            <td>{{ row.status }}</td>
+            <td>{{ row.notes }}</td>
+            <td>{{ row.created_at }}</td>
+            <td>{{ row.updated_at }}</td>
+            <td>
+                <a href="{{ url_for('update_entry', created_at=row.created_at, list_id=list_id) }}">Update</a>
+                |
+                <form method="POST" action="{{ url_for('delete_entry', created_at=row.created_at, list_id=list_id) }}"
+                    style="display:inline;" onsubmit="return confirm('Are you sure you want to delete this entry?');">
+                    <button type="submit" class="delete-button">Delete</button>
+                </form>
+            </td>
+        </tr>
+        {% endfor %}
+    </table>
+
+    <!-- Modal -->
+    <div id="popupModal" class="modal">
+        <div class="modal-content">
+            <span class="close">&times;</span>
+            <h3 id="modalTitle"></h3>
+            <p><strong>Type:</strong> <span id="modalType"></span></p>
+            <p><strong>Rating:</strong> <span id="modalRating"></span></p>
+            <p><strong>Status:</strong> <span id="modalStatus"></span></p>
+            <p><strong>Notes:</strong> <span id="modalNotes"></span></p>
+            <p><strong>Created:</strong> <span id="modalCreated"></span></p>
+            <p><strong>Updated:</strong> <span id="modalUpdated"></span></p>
+            <img id="modalImage" src="" alt="" style="display:none;">
+        </div>
+    </div>
+
+    <script>
+        const modal = document.getElementById("popupModal");
+        const modalTitle = document.getElementById("modalTitle");
+        const modalType = document.getElementById("modalType");
+        const modalRating = document.getElementById("modalRating");
+        const modalStatus = document.getElementById("modalStatus");
+        const modalNotes = document.getElementById("modalNotes");
+        const modalCreated = document.getElementById("modalCreated");
+        const modalUpdated = document.getElementById("modalUpdated");
+        const modalImage = document.getElementById("modalImage");
+        const closeBtn = document.querySelector(".close");
+
+        // Only trigger popup when clicking the title cell
+        document.querySelectorAll(".entry-title").forEach(cell => {
+            cell.addEventListener("click", () => {
+                modalTitle.textContent = cell.dataset.title;
+                modalType.textContent = cell.dataset.type;
+                modalRating.textContent = cell.dataset.rating;
+                modalStatus.textContent = cell.dataset.status;
+                modalNotes.textContent = cell.dataset.notes;
+                modalCreated.textContent = cell.dataset.created;
+                modalUpdated.textContent = cell.dataset.updated;
+
+                if (cell.dataset.image) {
+                    modalImage.src = cell.dataset.image;
+                    modalImage.style.display = "block";
+                } else {
+                    modalImage.style.display = "none";
+                }
+
+                modal.style.display = "block";
+            });
+        });
+
+        closeBtn.onclick = function () {
+            modal.style.display = "none";
+        }
+
+        window.onclick = function (event) {
+            if (event.target == modal) {
+                modal.style.display = "none";
+            }
+        }
+    </script>
+</body>
+
+</html>
